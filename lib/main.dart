@@ -24,6 +24,7 @@ import 'providers/security_providers.dart';
 import 'services/system/reminder_monitor_service.dart';
 import 'providers/credit_card_reminder_providers.dart';
 import 'services/platform/screenshot_monitor_service.dart';
+import 'services/platform/notification_billing_service.dart';
 import 'services/platform/image_share_handler_service.dart';
 import 'services/platform/app_link_service.dart';
 import 'services/system/logger_service.dart';
@@ -37,6 +38,9 @@ import 'dart:ui';
 
 import 'package:path/path.dart' as p;
 import 'package:path_provider/path_provider.dart';
+
+export 'services/platform/notification_billing_service.dart'
+    show notificationBillingBackgroundMain;
 
 /// 全局 navigator key — 给 service 层(没有 BuildContext)push 路由使用。
 /// 当前用途:BeeCount Cloud 登录拿到 requires_2fa 时弹出 [Login2FAChallengeView]。
@@ -132,6 +136,9 @@ Future<void> runBeeCount({PremiumSkins? premiumSkins}) async {
 
   // 恢复截图自动识别设置（Android专属），传入container
   await _restoreScreenshotMonitor(container);
+
+  // 恢复通知栏自动记账服务（Android专属），传入container
+  await _restoreNotificationBilling(container);
 
   // 初始化图片分享处理服务（Android专属）
   if (Platform.isAndroid) {
@@ -244,6 +251,21 @@ Future<void> _restoreScreenshotMonitor(ProviderContainer container) async {
   } catch (e) {
     print('❌ 恢复截图监听失败: $e');
     // 不抛出异常，避免影响应用启动
+  }
+}
+
+/// 恢复通知栏自动记账服务（仅Android）
+Future<void> _restoreNotificationBilling(ProviderContainer container) async {
+  if (!Platform.isAndroid) return;
+
+  try {
+    final service = NotificationBillingService(container);
+    final isEnabled = await service.isEnabled();
+    if (isEnabled) {
+      await service.drainPendingEvents();
+    }
+  } catch (e) {
+    logger.warning('NotificationBilling', '恢复通知栏自动记账失败: $e');
   }
 }
 

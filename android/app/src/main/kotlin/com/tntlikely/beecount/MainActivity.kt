@@ -27,6 +27,7 @@ class MainActivity: FlutterFragmentActivity() {
     private val SHARE_CHANNEL = "com.tntlikely.beecount/share"
 
     private var screenshotObserver: ScreenshotObserver? = null
+    private var notificationBillingChannel: MethodChannel? = null
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
@@ -165,6 +166,62 @@ class MainActivity: FlutterFragmentActivity() {
         // 日志桥接的MethodChannel
         val loggerChannel = MethodChannel(flutterEngine.dartExecutor.binaryMessenger, LOGGER_CHANNEL)
         LoggerPlugin.setup(loggerChannel)
+
+        // 通知栏自动记账的MethodChannel
+        val notifBillingChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            NotificationBillingBridge.CHANNEL_NAME
+        )
+        notificationBillingChannel = notifBillingChannel
+        NotificationBillingBridge.attachMainChannel(notifBillingChannel)
+        notifBillingChannel.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "isNotificationListenerEnabled" -> {
+                    result.success(NotificationBillingBridge.isNotificationListenerEnabled(this))
+                }
+                "openNotificationListenerSettings" -> {
+                    result.success(NotificationBillingBridge.openNotificationListenerSettings(this))
+                }
+                "isEnabled" -> {
+                    result.success(NotificationBillingBridge.isEnabled(this))
+                }
+                "setEnabled" -> {
+                    val enabled = call.argument<Boolean>("enabled") ?: false
+                    NotificationBillingBridge.setEnabled(this, enabled)
+                    result.success(true)
+                }
+                "getAllowedPackages" -> {
+                    result.success(NotificationBillingBridge.getAllowedPackages(this))
+                }
+                "setAllowedPackages" -> {
+                    val packages = call.argument<List<String>>("packages") ?: emptyList()
+                    NotificationBillingBridge.setAllowedPackages(this, packages)
+                    result.success(true)
+                }
+                "drainPendingEvents" -> {
+                    result.success(NotificationBillingBridge.drainPendingEvents(this))
+                }
+                "getDiagnostics" -> {
+                    result.success(NotificationBillingBridge.getDiagnostics(this))
+                }
+                "simulateNotification" -> {
+                    val pkg = call.argument<String>("packageName") ?: "com.tencent.mm"
+                    val title = call.argument<String>("title") ?: "微信支付"
+                    val content = call.argument<String>("content") ?: "微信支付凭证：付款¥36.50元"
+                    val accepted = NotificationBillingBridge.onNotificationReceived(
+                        context = this,
+                        packageName = pkg,
+                        title = title,
+                        content = content,
+                        postTime = System.currentTimeMillis(),
+                        bypassWhitelist = true,
+                        bypassDedup = true
+                    )
+                    result.success(accepted)
+                }
+                else -> result.notImplemented()
+            }
+        }
 
         // 截图监听的MethodChannel
         MethodChannel(flutterEngine.dartExecutor.binaryMessenger, SCREENSHOT_CHANNEL).setMethodCallHandler { call, result ->
@@ -562,6 +619,10 @@ class MainActivity: FlutterFragmentActivity() {
     override fun onDestroy() {
         super.onDestroy()
         stopScreenshotObserver()
+        notificationBillingChannel?.let {
+            NotificationBillingBridge.detachMainChannel(it)
+        }
+        notificationBillingChannel = null
     }
 
     private fun installApkWithIntent(filePath: String): Boolean {
