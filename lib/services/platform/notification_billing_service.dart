@@ -159,11 +159,13 @@ class NotificationBillingService {
           final appName = (item['appName'] ?? '').toString().trim();
           final title = (item['title'] ?? '').toString().trim();
           final content = (item['content'] ?? '').toString().trim();
+          final sceneHint = (item['sceneHint'] ?? '').toString().trim();
 
           final formatted = formatNotificationText(
             appName: appName,
             title: title,
             content: content,
+            sceneHint: sceneHint,
           );
           if (formatted.isEmpty) continue;
 
@@ -186,10 +188,14 @@ class NotificationBillingService {
     required String appName,
     required String title,
     required String content,
+    String sceneHint = '',
   }) {
     final parts = <String>[];
     if (appName.isNotEmpty) {
       parts.add('来源应用：$appName');
+    }
+    if (sceneHint == 'nfc_transit') {
+      parts.add('交易场景：NFC交通卡刷卡消费（交通出行支出）');
     }
     if (title.isNotEmpty) {
       parts.add('通知标题：$title');
@@ -235,6 +241,7 @@ Future<void> notificationBillingBackgroundMain() async {
           appName: (item['appName'] ?? '').toString().trim(),
           title: (item['title'] ?? '').toString().trim(),
           content: (item['content'] ?? '').toString().trim(),
+          sceneHint: (item['sceneHint'] ?? '').toString().trim(),
         );
         if (formatted.isEmpty) continue;
         await autoBilling.processText(formatted);

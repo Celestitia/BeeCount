@@ -44,6 +44,21 @@ object NotificationBillingBridge {
         "com.tencent.mm",                  // 微信
         "com.eg.android.AlipayGphone",     // 支付宝
         "com.unionpay",                    // 云闪付
+        // 系统 NFC 交通卡 / 厂商钱包
+        "com.miui.tsmclient",              // 小米智能卡 / NFC交通卡
+        "com.mipay.wallet",                // 小米钱包
+        "com.miui.nfc",                    // 小米NFC服务
+        "com.android.nfc",                 // 系统NFC服务
+        "com.huawei.wallet",               // 华为钱包
+        "com.huawei.nfc",                  // 华为NFC服务
+        "com.hihonor.wallet",              // 荣耀钱包
+        "com.finshell.wallet",             // OPPO/一加/真我钱包
+        "com.coloros.wallet",              // ColorOS钱包
+        "com.oplus.wallet",                // OPlus钱包
+        "com.vivo.wallet",                 // vivo钱包
+        "com.samsung.android.spay",        // 三星Pay
+        "com.meizu.flyme.wallet",          // 魅族钱包
+        "com.google.android.apps.walletnfcrel", // Google钱包
         // 常见短信 App（通过短信通知覆盖银行卡/信用卡扣费）
         "com.google.android.apps.messaging",
         "com.android.mms",
@@ -76,6 +91,20 @@ object NotificationBillingBridge {
         "com.tencent.mm" to "微信",
         "com.eg.android.AlipayGphone" to "支付宝",
         "com.unionpay" to "云闪付",
+        "com.miui.tsmclient" to "小米NFC交通卡",
+        "com.mipay.wallet" to "小米钱包",
+        "com.miui.nfc" to "小米NFC服务",
+        "com.android.nfc" to "系统NFC服务",
+        "com.huawei.wallet" to "华为钱包",
+        "com.huawei.nfc" to "华为NFC服务",
+        "com.hihonor.wallet" to "荣耀钱包",
+        "com.finshell.wallet" to "欢太钱包",
+        "com.coloros.wallet" to "ColorOS钱包",
+        "com.oplus.wallet" to "OPlus钱包",
+        "com.vivo.wallet" to "vivo钱包",
+        "com.samsung.android.spay" to "三星Pay",
+        "com.meizu.flyme.wallet" to "魅族钱包",
+        "com.google.android.apps.walletnfcrel" to "Google钱包",
         "com.google.android.apps.messaging" to "短信",
         "com.android.mms" to "短信",
         "com.samsung.android.messaging" to "短信",
@@ -100,21 +129,6 @@ object NotificationBillingBridge {
         "cn.com.cmbc.newmbank" to "民生银行",
         "com.cib.cibmb" to "兴业银行",
         "com.cebbank.mobile.cemb" to "光大银行"
-    )
-
-    // 收支/交易特征关键词
-    private val TRANSACTION_KEYWORDS = Regex(
-        "支付|付款|消费|支出|扣款|扣费|收款|入账|转出|转入|到账|还款|退款|交易|账单|刷卡|转账|红包|已付|实付|扣除了|微信支付|支付宝|收钱码|赞赏码|二维码收款"
-    )
-
-    // 明显无关的验证码/安全提醒（不含支付关键词时拦截）
-    private val IGNORE_KEYWORDS = Regex(
-        "验证码|动态码|校验码|登录确认|安全提醒|正在登录|取件码|快递已"
-    )
-
-    // 金额提取正则（带币种符号、“元/块”后缀，或带两位小数的金额数字如 10.00）
-    private val AMOUNT_REGEX = Regex(
-        "(?i)(?:¥|￥|RMB|CNY|USD|\\$)\\s*(\\d+(?:,\\d{3})*(?:\\.\\d{1,2})?)|(\\d+(?:,\\d{3})*(?:\\.\\d{1,2})?)\\s*(?:元|块)|(?:^|[^\\d.])(\\d+(?:,\\d{3})*\\.\\d{2})(?!\\d)"
     )
 
     private val mainHandler = Handler(Looper.getMainLooper())
@@ -251,7 +265,8 @@ object NotificationBillingBridge {
 
         if (!bypassWhitelist) {
             val allowed = getAllowedPackages(appContext)
-            if (!allowed.contains(packageName)) {
+            val isKnownNfc = NotificationBillingFilter.isNfcWalletPackage(packageName)
+            if (!allowed.contains(packageName) && !isKnownNfc) {
                 return false
             }
             if (!isEnabled(appContext)) {
@@ -260,13 +275,14 @@ object NotificationBillingBridge {
             }
         }
 
-        val amount = extractNormalizedAmount(combined)
-        if (!matchesTransactionFilter(combined, amount)) {
-            val reason = if (amount == null) "未提取到金额" else "未命中收支关键词"
+        val decision = NotificationBillingFilter.evaluate(packageName, title, content)
+        if (!decision.accepted) {
+            val reason = decision.rejectReason ?: "未通过本地初筛"
             appendLog("过滤[$packageName]($reason): ${combined.replace('\n', ' ').take(60)}")
-            Log.d(TAG, "过滤无关通知 [$packageName]: ${combined.take(40)}")
+            Log.d(TAG, "过滤无关通知 [$packageName]($reason): ${combined.take(40)}")
             return false
         }
+        val amount = decision.amount
 
         if (!bypassDedup && isDuplicate(packageName, amount, combined, postTime)) {
             appendLog("跳过60s内重复[$packageName] ¥$amount")
@@ -282,6 +298,7 @@ object NotificationBillingBridge {
             put("title", title.trim())
             put("content", content.trim())
             put("amountHint", amount ?: "")
+            put("sceneHint", if (decision.isNfcTransit) "nfc_transit" else "")
             put("postTime", postTime)
         }
 
@@ -291,31 +308,6 @@ object NotificationBillingBridge {
         LoggerPlugin.info(TAG, "命中支付通知并已入队: [$appLabel] amount=$amount")
         dispatchToFlutter(appContext)
         return true
-    }
-
-    private fun matchesTransactionFilter(text: String, amount: String?): Boolean {
-        if (amount == null) return false
-        val hasTxKeyword = TRANSACTION_KEYWORDS.containsMatchIn(text)
-        if (!hasTxKeyword) return false
-        // 如果包含验证码等词且没有明确的支付/扣款/收款/消费词，则跳过
-        if (IGNORE_KEYWORDS.containsMatchIn(text) &&
-            !Regex("支付|付款|消费|支出|扣款|收款|入账|转出|到账|还款|退款").containsMatchIn(text)
-        ) {
-            return false
-        }
-        return true
-    }
-
-    private fun extractNormalizedAmount(text: String): String? {
-        val match = AMOUNT_REGEX.find(text) ?: return null
-        val raw = (match.groupValues[1]
-            .ifEmpty { match.groupValues[2] }
-            .ifEmpty { match.groupValues[3] })
-            .replace(",", "")
-            .trim()
-        val parsed = raw.toDoubleOrNull() ?: return null
-        if (parsed <= 0.0) return null
-        return String.format("%.2f", parsed)
     }
 
     private fun isDuplicate(
@@ -399,6 +391,7 @@ object NotificationBillingBridge {
                         "title" to obj.optString("title"),
                         "content" to obj.optString("content"),
                         "amountHint" to obj.optString("amountHint"),
+                        "sceneHint" to obj.optString("sceneHint"),
                         "postTime" to obj.optLong("postTime")
                     )
                 )

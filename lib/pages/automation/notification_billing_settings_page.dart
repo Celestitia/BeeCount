@@ -296,7 +296,7 @@ class _NotificationBillingSettingsPageState
                 BeeAutoBillingInfoCard(
                   title: l.featureDescription,
                   description:
-                      '自动监听微信、支付宝、云闪付、银行及短信支付通知，先在本地按白名单、关键词与金额初筛并去重，再静默调用文本 AI 记账并发送结果通知。相比截图识别更省流量与 API 费用。',
+                      '自动监听微信、支付宝、云闪付、银行短信及系统 NFC 交通卡（小米/华为/荣耀/OPPO/vivo 等）支付通知，自动跳过地铁 0 元进站与充值提醒，支持两段式出站扣费和单次刷卡扣费，本地初筛去重后静默调用文本 AI 记账。',
                 ),
                 if (_loadError != null)
                   BeeSurface(
