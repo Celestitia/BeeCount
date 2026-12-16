@@ -8,6 +8,7 @@ import '../../l10n/app_localizations.dart';
 import 'detail/bindings/account_detail.dart';
 import 'detail/controllers/account_detail_controller.dart';
 import 'detail/widgets/account_detail_sections.dart';
+import 'detail/widgets/investment_holdings_card.dart';
 import '../shared/resources/widgets/detail_period_controls.dart';
 import '../shared/scaffold/widgets/page_scaffold.dart';
 import '../shared/transactions/bindings/transaction_tile.dart';
@@ -174,6 +175,21 @@ class _AccountDetailPageState extends ConsumerState<AccountDetailPage>
                                                                   : () => _perform(
                                                                       _record)))
                                                     ])),
+                                          if (c.account.type == 'investment' &&
+                                              c.account.id > 0) ...[
+                                            const SizedBox(height: 12),
+                                            InvestmentHoldingsCard(
+                                              account: c.account,
+                                              hidden: hidden,
+                                              onValuationUpdated: () {
+                                                ref
+                                                    .read(statsRefreshProvider
+                                                        .notifier)
+                                                    .state++;
+                                                _refresh();
+                                              },
+                                            ),
+                                          ],
                                           if (!valuation) ...[
                                             const SizedBox(height: 8),
                                             BeeCompactTabs<String>(

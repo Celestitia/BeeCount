@@ -12,6 +12,7 @@ import 'package:collection/collection.dart';
 import '../../providers.dart';
 import '../../services/billing/post_processor.dart';
 import '../../services/currency/rate_math.dart';
+import '../../services/investment/investment_portfolio_service.dart';
 import '../../data/db.dart' as db;
 import '../../l10n/app_localizations.dart';
 import '../../styles/tokens.dart';
@@ -48,7 +49,40 @@ class _AccountsPageState extends ConsumerState<AccountsPage>
     // 进页静默刷新汇率:内部自带多币种总闸(D6)+ 24h 节流,单币种零请求。
     WidgetsBinding.instance.addPostFrameCallback((_) {
       refreshExchangeRatesFromUi(ref);
+      unawaited(_syncInvestmentPortfolios(force: false));
     });
+  }
+
+  Future<void> _syncInvestmentPortfolios({required bool force}) async {
+    try {
+      final repo = ref.read(repositoryProvider);
+      final accounts = ref.read(allAccountsStreamProvider).valueOrNull ??
+          await repo.getAllAccounts();
+      final baseCurrency = ref.read(baseCurrencyProvider);
+      final effectiveRates = ref.read(effectiveRatesProvider).valueOrNull;
+      final updated = await InvestmentPortfolioService().syncAllEligibleAccounts(
+        accounts: accounts,
+        updateValuation: (id, value) => repo.updateAccountValuation(id, value),
+        baseCurrency: baseCurrency,
+        effectiveRates: effectiveRates,
+        force: force,
+      );
+      if (!mounted) return;
+      if (updated > 0) {
+        ref.read(statsRefreshProvider.notifier).state++;
+      }
+      if (force) {
+        showBeeToast(
+          context,
+          updated > 0 ? '已更新 $updated 个投资账户估值' : '暂无已配置持仓的投资账户',
+          tone: updated > 0 ? BeeTone.success : BeeTone.neutral,
+        );
+      }
+    } catch (e) {
+      if (force && mounted) {
+        showBeeToast(context, '投资估值刷新失败：$e', tone: BeeTone.error);
+      }
+    }
   }
 
   @override

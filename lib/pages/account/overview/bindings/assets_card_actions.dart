@@ -72,6 +72,18 @@ extension _AssetsCardActions on _AccountsOverviewBindings {
                           title: l.commonSettings,
                           leading: const BeeLineIcon('Settings2'),
                           onTap: () => next(sheet, _showSettingsSheet)),
+                      if (accounts.any(
+                          (a) => a.type == 'investment' && !a.hidden))
+                        BeeMenuRow(
+                            title: '刷新投资持仓估值',
+                            subtitle: '同步 A股 / 港股 / 美股最新行情',
+                            leading: const BeeLineIcon('RefreshCw'),
+                            onTap: () => next(
+                                sheet,
+                                () => unawaited(
+                                    (this as _AccountsPageState)
+                                        ._syncInvestmentPortfolios(
+                                            force: true)))),
                       BeeMenuRow(
                           title: l.v4AssetsCurrencyView,
                           leading: const BeeLineIcon('RefreshCw'),
