@@ -2,7 +2,6 @@ import 'dart:io';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:permission_handler/permission_handler.dart';
 
-import '../../../../services/platform/notification_billing_service.dart';
 import '../../../../services/platform/screenshot_monitor_service.dart';
 import '../../../../utils/notification_android.dart';
 import '../../../../utils/notification_factory.dart';
@@ -21,13 +20,6 @@ abstract class AutoBillingAndroidActions {
   Future<void> enable();
   Future<void> disable();
   Future<bool> requestIgnoreBatteryOptimizations();
-  Future<bool> isNotificationBillingEnabled();
-  Future<bool> isNotificationPermissionGranted();
-  Future<bool> openNotificationListenerSettings();
-  Future<void> enableNotificationBilling();
-  Future<void> disableNotificationBilling();
-  Future<bool> simulateNotificationBilling();
-  Future<Map<String, dynamic>> getNotificationDiagnostics();
   void dispose();
 }
 
@@ -39,10 +31,8 @@ final autoBillingAndroidActionsFactoryProvider =
 
 class _ProductionAndroidActions implements AutoBillingAndroidActions {
   _ProductionAndroidActions(ProviderContainer container)
-      : _monitor = ScreenshotMonitorService(container),
-        _notificationBilling = NotificationBillingService(container);
+      : _monitor = ScreenshotMonitorService(container);
   final ScreenshotMonitorService _monitor;
-  final NotificationBillingService _notificationBilling;
   AndroidNotificationUtil get _android =>
       NotificationFactory.getInstance() as AndroidNotificationUtil;
   @override
@@ -61,29 +51,7 @@ class _ProductionAndroidActions implements AutoBillingAndroidActions {
   Future<bool> requestIgnoreBatteryOptimizations() =>
       _android.requestIgnoreBatteryOptimizations();
   @override
-  Future<bool> isNotificationBillingEnabled() =>
-      _notificationBilling.isEnabled();
-  @override
-  Future<bool> isNotificationPermissionGranted() =>
-      _notificationBilling.isPermissionGranted();
-  @override
-  Future<bool> openNotificationListenerSettings() =>
-      _notificationBilling.openPermissionSettings();
-  @override
-  Future<void> enableNotificationBilling() => _notificationBilling.enable();
-  @override
-  Future<void> disableNotificationBilling() => _notificationBilling.disable();
-  @override
-  Future<bool> simulateNotificationBilling() =>
-      _notificationBilling.simulateNotification();
-  @override
-  Future<Map<String, dynamic>> getNotificationDiagnostics() =>
-      _notificationBilling.getDiagnostics();
-  @override
-  void dispose() {
-    _monitor.dispose();
-    _notificationBilling.dispose();
-  }
+  void dispose() => _monitor.dispose();
 }
 
 /// Same photos → storage fallback as the original Android page. Injected

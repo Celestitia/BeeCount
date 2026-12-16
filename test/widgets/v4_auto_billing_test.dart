@@ -75,27 +75,6 @@ class FakeAndroidActions implements AutoBillingAndroidActions {
   }
 
   @override
-  Future<bool> isNotificationBillingEnabled() async => false;
-
-  @override
-  Future<bool> isNotificationPermissionGranted() async => false;
-
-  @override
-  Future<bool> openNotificationListenerSettings() async => true;
-
-  @override
-  Future<void> enableNotificationBilling() async {}
-
-  @override
-  Future<void> disableNotificationBilling() async {}
-
-  @override
-  Future<bool> simulateNotificationBilling() async => true;
-
-  @override
-  Future<Map<String, dynamic>> getNotificationDiagnostics() async => const {};
-
-  @override
   void dispose() {
     disposals++;
   }
