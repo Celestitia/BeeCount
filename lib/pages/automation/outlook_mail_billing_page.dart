@@ -1,6 +1,7 @@
 import 'package:beecount_business_ui/auto_billing.dart';
 import 'package:beecount_ui/beecount_ui.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
 import '../../data/db.dart';
@@ -112,6 +113,39 @@ class _OutlookMailBillingPageState extends ConsumerState<OutlookMailBillingPage>
     showBeeToast(
       context,
       value ? '已开启 Outlook 银行邮件自动记账' : '已关闭 Outlook 银行邮件自动记账',
+      tone: BeeTone.success,
+    );
+  }
+
+  Future<void> _saveClientId() async {
+    final cid = _clientIdController.text.trim();
+    final clearedAuth = await _service.setClientId(cid);
+    if (!mounted) return;
+    await _loadState();
+    if (!mounted) return;
+    if (clearedAuth) {
+      showBeeToast(
+        context,
+        '已更新客户端 ID，旧授权已清除，请重新登录授权',
+        tone: BeeTone.warning,
+      );
+    } else {
+      showBeeToast(
+        context,
+        cid.isEmpty ? '已清空 Azure 客户端 ID' : '已保存 Azure 客户端 ID',
+        tone: BeeTone.success,
+      );
+    }
+  }
+
+  Future<void> _copyRedirectUri() async {
+    await Clipboard.setData(
+      const ClipboardData(text: OutlookMailBillingService.redirectUri),
+    );
+    if (!mounted) return;
+    showBeeToast(
+      context,
+      '已复制重定向 URI：${OutlookMailBillingService.redirectUri}',
       tone: BeeTone.success,
     );
   }
@@ -366,12 +400,18 @@ class _OutlookMailBillingPageState extends ConsumerState<OutlookMailBillingPage>
                       const SizedBox(height: 10),
                       TextField(
                         controller: _clientIdController,
-                        decoration: const InputDecoration(
+                        decoration: InputDecoration(
                           labelText: 'Azure 应用程序(客户端) ID',
+                          hintText: '填入你在 Azure 门户创建的客户端 ID',
                           isDense: true,
-                          border: OutlineInputBorder(),
+                          border: const OutlineInputBorder(),
+                          suffixIcon: TextButton(
+                            onPressed: _saveClientId,
+                            child: const Text('保存'),
+                          ),
                         ),
-                        onSubmitted: (v) => _service.setClientId(v),
+                        onChanged: (_) => setState(() {}),
+                        onSubmitted: (_) => _saveClientId(),
                       ),
                       const SizedBox(height: 10),
                       Row(
@@ -383,7 +423,11 @@ class _OutlookMailBillingPageState extends ConsumerState<OutlookMailBillingPage>
                                     child: const Text('退出 Outlook 授权'),
                                   )
                                 : FilledButton(
-                                    onPressed: _startAuth,
+                                    onPressed: _clientIdController.text
+                                            .trim()
+                                            .isEmpty
+                                        ? null
+                                        : _startAuth,
                                     child: const Text('登录授权 Outlook'),
                                   ),
                           ),
@@ -404,6 +448,43 @@ class _OutlookMailBillingPageState extends ConsumerState<OutlookMailBillingPage>
                           onPressed: _showLogsDialog,
                           child: Text('查看同步日志（${_logs.length}）'),
                         ),
+                      ),
+                    ],
+                  ),
+                ),
+                BeeSurface(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.stretch,
+                    children: [
+                      Text(
+                        '首次配置 Azure 应用指引',
+                        style: Theme.of(context).textTheme.titleMedium,
+                      ),
+                      const SizedBox(height: 6),
+                      Text(
+                        '1. 登录 Azure 门户 → 应用注册 → 新建注册，账户类型选「所有 Microsoft 帐户用户」。\n'
+                        '2. 进入「身份验证」→ 添加平台「移动和桌面应用程序」，勾选并填入下方重定向 URI。\n'
+                        '3. 进入「API 权限」添加 Microsoft Graph 委托权限：Mail.Read、offline_access、User.Read。\n'
+                        '4. 在「概述」复制「应用程序(客户端) ID」粘贴到上方输入框即可授权。',
+                        style: Theme.of(context).textTheme.bodySmall,
+                      ),
+                      const SizedBox(height: 8),
+                      Row(
+                        children: [
+                          Expanded(
+                            child: SelectableText(
+                              OutlookMailBillingService.redirectUri,
+                              style: Theme.of(context)
+                                  .textTheme
+                                  .bodySmall
+                                  ?.copyWith(fontFamily: 'monospace'),
+                            ),
+                          ),
+                          TextButton(
+                            onPressed: _copyRedirectUri,
+                            child: const Text('复制回调地址'),
+                          ),
+                        ],
                       ),
                     ],
                   ),

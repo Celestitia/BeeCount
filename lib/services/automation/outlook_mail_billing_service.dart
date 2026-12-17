@@ -96,7 +96,10 @@ class OutlookSyncSummary {
 /// 2. 招商银行预授权冻结自动打标入账，撤销邮件自动删除冻结记录，真实扣款自动合并；
 /// 3. 微信/支付宝快捷支付关联：查本地 5 分钟内同金额支出，自动改绑为对应银行卡账户。
 class OutlookMailBillingService {
-  static const String defaultClientId = '95417183-f786-4965-be78-a149001a714e';
+  /// 公开发布包默认留空，由用户在设置页填入自己的 Azure 应用程序(客户端) ID；
+  /// 个人自编译时也支持通过 `--dart-define=OUTLOOK_CLIENT_ID=<your-id>` 注入。
+  static const String defaultClientId =
+      String.fromEnvironment('OUTLOOK_CLIENT_ID', defaultValue: '');
   static const String redirectUri = 'beecount://auth/outlook';
   static const String _scopes =
       'openid profile offline_access User.Read Mail.Read';
@@ -171,9 +174,23 @@ class OutlookMailBillingService {
     return (saved != null && saved.isNotEmpty) ? saved : defaultClientId;
   }
 
-  Future<void> setClientId(String clientId) async {
+  Future<bool> setClientId(String clientId) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setString(_kClientId, clientId.trim());
+    final trimmed = clientId.trim();
+    final previous = (prefs.getString(_kClientId) ?? '').trim();
+    await prefs.setString(_kClientId, trimmed);
+    final hadAuth = (prefs.getString(_kRefreshToken)?.isNotEmpty == true) ||
+        (prefs.getString(_kAccessToken)?.isNotEmpty == true);
+    if (hadAuth && previous.isNotEmpty && previous != trimmed) {
+      await prefs.remove(_kAccessToken);
+      await prefs.remove(_kRefreshToken);
+      await prefs.remove(_kExpiresAtMs);
+      await prefs.remove(_kUserEmail);
+      await prefs.setBool(_kEnabled, false);
+      await _appendLog('已更换 Azure 客户端 ID，旧授权已清除，请重新登录授权 Outlook');
+      return true;
+    }
+    return false;
   }
 
   Future<String?> getUserEmail() async {
@@ -252,6 +269,10 @@ class OutlookMailBillingService {
     final clientId = (clientIdOverride?.trim().isNotEmpty == true)
         ? clientIdOverride!.trim()
         : await getClientId();
+    if (clientId.isEmpty) {
+      await _appendLog('授权中止：尚未配置 Azure 应用程序(客户端) ID');
+      return false;
+    }
     await setClientId(clientId);
 
     final verifier = _randomUrlSafeString(64);

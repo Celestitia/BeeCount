@@ -5,9 +5,12 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.app.StatusBarManager
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageInstaller
+import android.graphics.drawable.Icon
 import android.net.Uri
 import android.os.Build
 import android.os.PowerManager
@@ -25,14 +28,19 @@ class MainActivity: FlutterFragmentActivity() {
     private val SCREENSHOT_CHANNEL = "com.tntlikely.beecount/screenshot"
     private val LOGGER_CHANNEL = "com.beecount.logger"
     private val SHARE_CHANNEL = "com.tntlikely.beecount/share"
+    private val QUICK_SCREENSHOT_CHANNEL = "com.tntlikely.beecount/quick_screenshot"
 
     private var screenshotObserver: ScreenshotObserver? = null
     private var notificationBillingChannel: MethodChannel? = null
+    private var quickScreenshotChannel: MethodChannel? = null
+    private var pendingQuickScreenshotPath: String? = null
+    private var pendingOpenQuickScreenshotSettings: Boolean = false
 
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
         handleNotificationIntent(intent)
         handleSharedImage(intent)
+        handleQuickScreenshotIntent(intent)
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -40,6 +48,7 @@ class MainActivity: FlutterFragmentActivity() {
         setIntent(intent) // 重要：更新当前intent
         handleNotificationIntent(intent)
         handleSharedImage(intent)
+        handleQuickScreenshotIntent(intent)
     }
 
     override fun onResume() {
@@ -139,6 +148,38 @@ class MainActivity: FlutterFragmentActivity() {
         }
     }
 
+    private fun handleQuickScreenshotIntent(intent: Intent?) {
+        when (intent?.action) {
+            QuickScreenshotAccessibilityService.ACTION_QUICK_SCREENSHOT_CROP -> {
+                val path = intent.getStringExtra(
+                    QuickScreenshotAccessibilityService.EXTRA_SCREENSHOT_PATH
+                )
+                if (!path.isNullOrEmpty()) {
+                    pendingQuickScreenshotPath = path
+                    LoggerPlugin.info("MainActivity", "收到快捷截图路径: $path")
+                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                        val channel = quickScreenshotChannel
+                        if (channel != null && pendingQuickScreenshotPath == path) {
+                            pendingQuickScreenshotPath = null
+                            channel.invokeMethod("onQuickScreenshotCaptured", path)
+                        }
+                    }, 300)
+                }
+            }
+            QuickScreenshotAccessibilityService.ACTION_OPEN_QUICK_SCREENSHOT_SETTINGS -> {
+                pendingOpenQuickScreenshotSettings = true
+                LoggerPlugin.info("MainActivity", "收到快捷开关引导至配置页请求")
+                android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                    val channel = quickScreenshotChannel
+                    if (channel != null && pendingOpenQuickScreenshotSettings) {
+                        pendingOpenQuickScreenshotSettings = false
+                        channel.invokeMethod("onOpenQuickScreenshotSettings", null)
+                    }
+                }, 300)
+            }
+        }
+    }
+
     private fun handleNotificationIntent(intent: Intent?) {
         // 检查是否是从通知点击启动的
         val fromNotification = intent?.getBooleanExtra("from_notification", false) ?: false
@@ -223,6 +264,86 @@ class MainActivity: FlutterFragmentActivity() {
                         bypassDedup = true
                     )
                     result.success(accepted)
+                }
+                else -> result.notImplemented()
+            }
+        }
+
+        // 控制中心快捷截图记账的MethodChannel
+        val qsChannel = MethodChannel(
+            flutterEngine.dartExecutor.binaryMessenger,
+            QUICK_SCREENSHOT_CHANNEL
+        )
+        quickScreenshotChannel = qsChannel
+        qsChannel.setMethodCallHandler { call, result ->
+            when (call.method) {
+                "getAccessibilityStatus" -> {
+                    result.success(
+                        mapOf(
+                            "enabledInSettings" to QuickScreenshotAccessibilityService.isServiceEnabledInSettings(this),
+                            "running" to QuickScreenshotAccessibilityService.isServiceRunning(),
+                            "apiLevel" to Build.VERSION.SDK_INT
+                        )
+                    )
+                }
+                "openAccessibilitySettings" -> {
+                    try {
+                        val i = Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                        i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        startActivity(i)
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.error("OPEN_FAILED", e.message, null)
+                    }
+                }
+                "openAppDetailsSettings" -> {
+                    try {
+                        val i = Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS).apply {
+                            data = Uri.fromParts("package", packageName, null)
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        }
+                        startActivity(i)
+                        result.success(true)
+                    } catch (e: Exception) {
+                        result.error("OPEN_FAILED", e.message, null)
+                    }
+                }
+                "requestAddQuickSettingsTile" -> {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        try {
+                            val sbm = getSystemService(StatusBarManager::class.java)
+                            val component = ComponentName(this, QuickScreenshotTileService::class.java)
+                            val icon = Icon.createWithResource(this, R.drawable.ic_tile_screenshot_billing)
+                            sbm.requestAddTileService(
+                                component,
+                                getString(R.string.quick_screenshot_tile_label),
+                                icon,
+                                mainExecutor
+                            ) { code ->
+                                val status = when (code) {
+                                    StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ADDED -> "added"
+                                    StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_ALREADY_ADDED -> "already_added"
+                                    StatusBarManager.TILE_ADD_REQUEST_RESULT_TILE_NOT_ADDED -> "denied"
+                                    else -> "error_$code"
+                                }
+                                result.success(status)
+                            }
+                        } catch (e: Exception) {
+                            result.success("error_${e.message}")
+                        }
+                    } else {
+                        result.success("unsupported")
+                    }
+                }
+                "consumePendingQuickScreenshot" -> {
+                    val path = pendingQuickScreenshotPath
+                    pendingQuickScreenshotPath = null
+                    result.success(path)
+                }
+                "consumePendingOpenSettings" -> {
+                    val pending = pendingOpenQuickScreenshotSettings
+                    pendingOpenQuickScreenshotSettings = false
+                    result.success(pending)
                 }
                 else -> result.notImplemented()
             }

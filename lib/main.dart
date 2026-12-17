@@ -26,6 +26,8 @@ import 'providers/credit_card_reminder_providers.dart';
 import 'services/platform/screenshot_monitor_service.dart';
 import 'services/platform/notification_billing_service.dart';
 import 'services/platform/image_share_handler_service.dart';
+import 'services/platform/quick_screenshot_tile_service.dart';
+import 'pages/automation/quick_screenshot_tile_page.dart';
 import 'services/platform/app_link_service.dart';
 import 'services/system/logger_service.dart';
 import 'l10n/app_localizations.dart';
@@ -140,9 +142,10 @@ Future<void> runBeeCount({PremiumSkins? premiumSkins}) async {
   // 恢复通知栏自动记账服务（Android专属），传入container
   await _restoreNotificationBilling(container);
 
-  // 初始化图片分享处理服务（Android专属）
+  // 初始化图片分享处理服务与控制中心快捷截图记账服务（Android专属）
   if (Platform.isAndroid) {
     _setupImageShareHandler(container);
+    _setupQuickScreenshotTileHandler(container);
   }
 
   // 启动 URL 监听（用于快捷指令/AppLink 自动记账）
@@ -309,6 +312,30 @@ void _setupImageShareHandler(ProviderContainer container) {
   } catch (e) {
     logger.error('App', '❌ [Android] 图片分享处理服务初始化失败', e);
     // 不抛出异常，避免影响应用启动
+  }
+}
+
+/// 设置控制中心快捷截图记账服务（Android专属）
+void _setupQuickScreenshotTileHandler(ProviderContainer container) {
+  try {
+    final service = QuickScreenshotTileService(
+      container,
+      onOpenSettings: () {
+        final nav = globalNavigatorKey.currentState;
+        if (nav != null) {
+          nav.push(
+            MaterialPageRoute<void>(
+              builder: (_) => const QuickScreenshotTilePage(),
+            ),
+          );
+        }
+      },
+    );
+    Future<void>.delayed(const Duration(milliseconds: 800), () {
+      service.consumePendingActions();
+    });
+  } catch (e) {
+    logger.error('App', '控制中心快捷截图记账服务初始化失败', e);
   }
 }
 

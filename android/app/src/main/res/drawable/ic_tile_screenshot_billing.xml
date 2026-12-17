@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <!-- 四角截图取景框 + 中心裁剪/记账标识 -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M4,8V5C4,4.45 4.45,4 5,4H8V2H5C3.34,2 2,3.34 2,5V8H4ZM16,2V4H19C19.55,4 20,4.45 20,5V8H22V5C22,3.34 20.66,2 19,2H16ZM4,16H2V19C2,20.66 3.34,22 5,22H8V20H5C4.45,20 4,19.55 4,19V16ZM20,19C20,19.55 19.55,20 19,20H16V22H19C20.66,22 22,20.66 22,19V16H20V19ZM8,8H16V16H8V8ZM10,10V14H14V10H10Z" />
+</vector>

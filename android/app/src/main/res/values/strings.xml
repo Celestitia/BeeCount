@@ -36,6 +36,11 @@
     <string name="notification_channel_reminder">记账提醒</string>
     <string name="notification_channel_reminder_description">每日记账提醒</string>
 
+    <!-- 控制中心快捷截图记账开关与无障碍服务 -->
+    <string name="quick_screenshot_tile_label">蜜蜂截图记账</string>
+    <string name="quick_screenshot_accessibility_label">蜜蜂记账快捷截图</string>
+    <string name="quick_screenshot_accessibility_description">仅在你点击系统控制中心「蜜蜂截图记账」快捷开关时收起面板并截取当前屏幕，用于裁剪后 AI 识别记账，不读取或上传任何界面文本。</string>
+
     <!-- 无障碍服务相关字符串由 flavor 特定的 strings.xml 定义 -->
     <!-- dev: android/app/src/dev/res/values/strings.xml -->
     <!-- prod: android/app/src/prod/res/values/strings.xml -->
