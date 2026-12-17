@@ -45,6 +45,7 @@ class MainActivity: FlutterFragmentActivity() {
     override fun onResume() {
         super.onResume()
         clearReadNotificationBadges()
+        NotificationBillingBridge.ensureListenerBoundIfNeeded(this)
     }
 
     private fun clearReadNotificationBadges() {
@@ -203,6 +204,10 @@ class MainActivity: FlutterFragmentActivity() {
                 }
                 "getDiagnostics" -> {
                     result.success(NotificationBillingBridge.getDiagnostics(this))
+                }
+                "requestRebind" -> {
+                    val forceToggle = call.argument<Boolean>("forceToggle") ?: false
+                    result.success(NotificationBillingBridge.requestRebind(this, forceToggle))
                 }
                 "simulateNotification" -> {
                     val pkg = call.argument<String>("packageName") ?: "com.tencent.mm"

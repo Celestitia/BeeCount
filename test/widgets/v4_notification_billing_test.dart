@@ -15,6 +15,8 @@ class FakeNotificationBillingActions
   int enableCalls = 0;
   int disableCalls = 0;
   int simulateCalls = 0;
+  int rebindCalls = 0;
+  bool? lastForceToggle;
   int disposals = 0;
   List<String> logs = const ['[12:00:00] 已入队[微信] ¥36.50: 微信支付'];
 
@@ -46,6 +48,15 @@ class FakeNotificationBillingActions
   Future<bool> simulateNotification() async {
     simulateCalls++;
     return simulateResult;
+  }
+
+  @override
+  Future<bool> requestRebind({bool forceToggle = false}) async {
+    rebindCalls++;
+    lastForceToggle = forceToggle;
+    if (!permissionGranted) return false;
+    listenerConnected = true;
+    return true;
   }
 
   @override
@@ -147,6 +158,31 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.text('通知监听诊断日志'), findsOneWidget);
     expect(find.textContaining('已入队[微信] ¥36.50'), findsOneWidget);
+
+    await _finish(tester);
+  });
+
+  testWidgets('shows rebind button when granted but disconnected and reconnects',
+      (tester) async {
+    final actions = FakeNotificationBillingActions()
+      ..permissionGranted = true
+      ..listenerConnected = false;
+    await tester.pumpWidget(_host(actions));
+    await tester.pumpAndSettle();
+
+    expect(find.textContaining('服务：未连接'), findsOneWidget);
+    final rebindButton =
+        find.byKey(const ValueKey('notification-billing-rebind'));
+    expect(rebindButton, findsOneWidget);
+
+    await tester.tap(rebindButton);
+    await tester.pump(const Duration(milliseconds: 700));
+    await tester.pumpAndSettle();
+
+    expect(actions.rebindCalls, 1);
+    expect(actions.lastForceToggle, isTrue);
+    expect(find.textContaining('服务：已连接'), findsOneWidget);
+    expect(rebindButton, findsNothing);
 
     await _finish(tester);
   });

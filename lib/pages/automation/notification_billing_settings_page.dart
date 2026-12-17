@@ -27,6 +27,7 @@ class _NotificationBillingSettingsPageState
   bool _initialized = false;
   bool _changing = false;
   bool _simulating = false;
+  bool _rebinding = false;
   bool _checkingBattery = false;
   Object? _loadError;
   Object? _batteryError;
@@ -143,6 +144,41 @@ class _NotificationBillingSettingsPageState
     await _actions.openListenerSettings();
   }
 
+  Future<void> _rebindListener({bool forceToggle = true}) async {
+    if (_rebinding) return;
+    setState(() => _rebinding = true);
+    try {
+      final triggered = await _actions.requestRebind(forceToggle: forceToggle);
+      if (!mounted) return;
+      if (!triggered) {
+        showBeeToast(
+          context,
+          '请先在系统设置中开启「通知使用权」',
+          tone: BeeTone.warning,
+        );
+        return;
+      }
+      await Future<void>.delayed(const Duration(milliseconds: 600));
+      if (!mounted) return;
+      await _loadStatus();
+      if (!mounted) return;
+      showBeeToast(
+        context,
+        _isListenerConnected
+            ? '系统监听服务已重新连接'
+            : '已请求系统重连；若仍未连接，请将应用加入「从不自动休眠」并重启手机',
+        duration: Duration(seconds: _isListenerConnected ? 2 : 4),
+        tone: _isListenerConnected ? BeeTone.success : BeeTone.warning,
+      );
+    } catch (error) {
+      if (mounted) {
+        showBeeToast(context, '重连失败: $error', tone: BeeTone.error);
+      }
+    } finally {
+      if (mounted) setState(() => _rebinding = false);
+    }
+  }
+
   Future<void> _simulateNotification() async {
     if (_simulating) return;
     setState(() => _simulating = true);
@@ -171,9 +207,11 @@ class _NotificationBillingSettingsPageState
               ?.map((e) => e.toString())
               .toList() ??
           const <String>[];
+      final isGranted = diag['permissionGranted'] == true;
+      final isConnected = diag['listenerConnected'] == true;
       final summary = [
-        '通知使用权：${diag['permissionGranted'] == true ? "已授权" : "未授权"}',
-        '系统监听连接：${diag['listenerConnected'] == true ? "已连接" : "未连接（可尝试关闭再重开权限或重启App）"}',
+        '通知使用权：${isGranted ? "已授权" : "未授权"}',
+        '系统监听连接：${isConnected ? "已连接" : "未连接（可点击「强制重连」，或检查系统「从不自动休眠」并重启手机）"}',
         '功能总开关：${diag['enabled'] == true ? "已开启" : "未开启"}',
         '待处理队列：${diag['pendingCount'] ?? 0} 条',
       ].join('\n');
@@ -210,6 +248,15 @@ class _NotificationBillingSettingsPageState
             ),
           ),
           actions: [
+            if (isGranted && !isConnected)
+              TextButton(
+                key: const ValueKey('notification-billing-dialog-rebind'),
+                onPressed: () {
+                  Navigator.pop(dialogContext);
+                  _rebindListener(forceToggle: true);
+                },
+                child: const Text('强制重连'),
+              ),
             TextButton(
               onPressed: () => Navigator.pop(dialogContext),
               child: const Text('关闭'),
@@ -377,6 +424,19 @@ class _NotificationBillingSettingsPageState
                           ),
                         ],
                       ),
+                      if (!_isLoading &&
+                          _isPermissionGranted &&
+                          !_isListenerConnected) ...[
+                        const SizedBox(height: 8),
+                        OutlinedButton(
+                          key: const ValueKey('notification-billing-rebind'),
+                          onPressed: _rebinding
+                              ? null
+                              : () => _rebindListener(forceToggle: true),
+                          child: Text(
+                              _rebinding ? '正在请求系统重连...' : '强制重连监听服务'),
+                        ),
+                      ],
                       const SizedBox(height: 4),
                       Align(
                         alignment: Alignment.centerRight,

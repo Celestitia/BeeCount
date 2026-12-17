@@ -3,9 +3,12 @@ package com.tntlikely.beecount
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.provider.Settings
+import android.service.notification.NotificationListenerService
 import android.util.Log
 import io.flutter.FlutterInjector
 import io.flutter.embedding.engine.FlutterEngine
@@ -38,6 +41,7 @@ object NotificationBillingBridge {
     private const val MAX_PENDING_EVENTS = 50
     private const val DEDUP_WINDOW_MS = 60_000L
     private const val BACKGROUND_ENGINE_TIMEOUT_MS = 60_000L
+    private const val AUTO_REBIND_COOLDOWN_MS = 10_000L
 
     val DEFAULT_ALLOWED_PACKAGES: List<String> = listOf(
         // 第三方支付
@@ -141,6 +145,9 @@ object NotificationBillingBridge {
     private var listenerConnected: Boolean = false
 
     @Volatile
+    private var lastAutoRebindAt: Long = 0L
+
+    @Volatile
     private var mainChannel: MethodChannel? = null
 
     @Volatile
@@ -152,9 +159,15 @@ object NotificationBillingBridge {
     private fun prefs(context: Context) =
         context.applicationContext.getSharedPreferences(PREFS_NAME, Context.MODE_PRIVATE)
 
+    fun isListenerConnected(): Boolean = listenerConnected
+
     fun setListenerConnected(connected: Boolean) {
         listenerConnected = connected
         appendLog(if (connected) "系统监听服务已连接" else "系统监听服务已断开")
+    }
+
+    fun logLifecycleEvent(message: String) {
+        appendLog(message)
     }
 
     fun getDiagnostics(context: Context): Map<String, Any> {
@@ -199,6 +212,9 @@ object NotificationBillingBridge {
         prefs(context).edit().putBoolean(KEY_ENABLED, enabled).apply()
         Log.i(TAG, "通知栏自动记账开关已更新: $enabled")
         LoggerPlugin.info(TAG, "通知栏自动记账开关已更新: $enabled")
+        if (enabled && isNotificationListenerEnabled(context) && !listenerConnected) {
+            requestRebind(context, forceToggleComponent = false)
+        }
     }
 
     fun getAllowedPackages(context: Context): List<String> {
@@ -233,6 +249,58 @@ object NotificationBillingBridge {
             true
         } catch (e: Exception) {
             Log.e(TAG, "无法打开通知使用权设置页", e)
+            false
+        }
+    }
+
+    /**
+     * 当已授权但系统未回调 onListenerConnected 时，按冷却窗口自动尝试请求系统重绑。
+     */
+    fun ensureListenerBoundIfNeeded(context: Context) {
+        if (listenerConnected || !isNotificationListenerEnabled(context)) return
+        val now = System.currentTimeMillis()
+        if (now - lastAutoRebindAt < AUTO_REBIND_COOLDOWN_MS) return
+        lastAutoRebindAt = now
+        requestRebind(context, forceToggleComponent = false)
+    }
+
+    /**
+     * 主动请求系统重新绑定 NotificationListenerService。
+     * 在三星 One UI 等设备上，开启 forceToggleComponent 会通过 PackageManager 禁用再启用
+     * 服务组件，强制 NotificationManagerService 刷新绑定缓存。
+     */
+    fun requestRebind(context: Context, forceToggleComponent: Boolean = false): Boolean {
+        val appContext = context.applicationContext
+        if (!isNotificationListenerEnabled(appContext)) {
+            appendLog("请求重连跳过：尚未授予通知使用权")
+            return false
+        }
+        val componentName = ComponentName(appContext, PaymentNotificationListenerService::class.java)
+        return try {
+            if (forceToggleComponent) {
+                val pm = appContext.packageManager
+                pm.setComponentEnabledSetting(
+                    componentName,
+                    PackageManager.COMPONENT_ENABLED_STATE_DISABLED,
+                    PackageManager.DONT_KILL_APP
+                )
+                pm.setComponentEnabledSetting(
+                    componentName,
+                    PackageManager.COMPONENT_ENABLED_STATE_ENABLED,
+                    PackageManager.DONT_KILL_APP
+                )
+                appendLog("已强制切换监听服务组件状态以刷新系统绑定")
+                Log.i(TAG, "已通过 PackageManager 切换监听服务组件状态")
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
+                NotificationListenerService.requestRebind(componentName)
+                appendLog("已向系统发送 requestRebind 重连请求")
+                Log.i(TAG, "已向系统发送 NotificationListenerService.requestRebind")
+            }
+            true
+        } catch (e: Exception) {
+            appendLog("请求系统重连失败: ${e.message}")
+            Log.e(TAG, "请求系统重连失败: ${e.message}", e)
             false
         }
     }

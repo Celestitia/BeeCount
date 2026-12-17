@@ -12,6 +12,7 @@ abstract class NotificationBillingAndroidActions {
   Future<void> enable();
   Future<void> disable();
   Future<bool> simulateNotification();
+  Future<bool> requestRebind({bool forceToggle = false});
   Future<Map<String, dynamic>> getDiagnostics();
   Future<Map<String, dynamic>> batteryInfo();
   Future<bool> requestIgnoreBatteryOptimizations();
@@ -52,6 +53,10 @@ class _ProductionNotificationBillingActions
 
   @override
   Future<bool> simulateNotification() => _service.simulateNotification();
+
+  @override
+  Future<bool> requestRebind({bool forceToggle = false}) =>
+      _service.requestRebind(forceToggle: forceToggle);
 
   @override
   Future<Map<String, dynamic>> getDiagnostics() => _service.getDiagnostics();

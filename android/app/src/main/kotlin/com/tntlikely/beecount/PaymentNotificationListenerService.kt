@@ -14,6 +14,19 @@ class PaymentNotificationListenerService : NotificationListenerService() {
         private const val TAG = "PaymentNotificationSvc"
     }
 
+    override fun onCreate() {
+        super.onCreate()
+        NotificationBillingBridge.logLifecycleEvent("监听服务已创建(onCreate)")
+        Log.i(TAG, "通知栏监听服务已创建")
+    }
+
+    override fun onDestroy() {
+        NotificationBillingBridge.setListenerConnected(false)
+        NotificationBillingBridge.logLifecycleEvent("监听服务已销毁(onDestroy)")
+        Log.w(TAG, "通知栏监听服务已销毁")
+        super.onDestroy()
+    }
+
     override fun onListenerConnected() {
         super.onListenerConnected()
         NotificationBillingBridge.setListenerConnected(true)
@@ -28,6 +41,9 @@ class PaymentNotificationListenerService : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification?) {
         if (sbn == null) return
+        if (!NotificationBillingBridge.isListenerConnected()) {
+            NotificationBillingBridge.setListenerConnected(true)
+        }
         try {
             val notification = sbn.notification ?: return
             // 跳过常驻通知和通知组摘要，避免重复与无效触发

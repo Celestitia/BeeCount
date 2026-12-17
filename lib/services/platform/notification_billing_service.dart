@@ -116,6 +116,21 @@ class NotificationBillingService {
     await _channel.invokeMethod('setAllowedPackages', {'packages': packages});
   }
 
+  /// 主动请求系统重新绑定通知监听服务（兼容三星 One UI 等未自动连接场景）
+  Future<bool> requestRebind({bool forceToggle = false}) async {
+    if (!Platform.isAndroid) return false;
+    try {
+      final ok = await _channel.invokeMethod<bool>(
+        'requestRebind',
+        {'forceToggle': forceToggle},
+      );
+      return ok ?? false;
+    } catch (e) {
+      logger.warning('NotificationBilling', '请求重连通知监听服务失败: $e');
+      return false;
+    }
+  }
+
   /// 获取原生监听诊断信息（连接状态、权限、最近拦截/入队日志）
   Future<Map<String, dynamic>> getDiagnostics() async {
     if (!Platform.isAndroid) return const {};
