@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../data/repositories/base_repository.dart';
 import '../../providers/database_providers.dart';
 import '../automation/auto_billing_service.dart';
+import '../automation/outlook_mail_billing_service.dart';
 import '../billing/post_processor.dart';
 import '../system/logger_service.dart';
 import '../../l10n/app_localizations.dart';
@@ -43,6 +44,9 @@ enum AppLinkAction {
   /// 打开指定页面（净资产/预算/最近交易明细），配合小组件点击深链使用：
   /// `beecount://open?page=assets|budget|detail|statistics|transactions`
   open,
+
+  /// Outlook OAuth 2.0 回调 (`beecount://auth/outlook?code=...`)
+  outlookAuth,
 
   /// 未知
   unknown,
@@ -303,6 +307,11 @@ class AppLinkService {
         return AppLinkAction.autoBilling;
       case 'quick-billing':
         return AppLinkAction.quickBilling;
+      case 'auth':
+        if (uri.path.toLowerCase().contains('outlook')) {
+          return AppLinkAction.outlookAuth;
+        }
+        return AppLinkAction.unknown;
       default:
         return AppLinkAction.unknown;
     }
@@ -372,6 +381,15 @@ class AppLinkService {
         // 兼容旧版，等同于图片记账
         onNavigate?.call(AppLinkAction.image);
         return AppLinkResult.success(message: _l10n.appLinkOpenImageBilling);
+
+      case AppLinkAction.outlookAuth:
+        final outlookService = OutlookMailBillingService(_container);
+        final res = await outlookService.handleAuthCallback(uri);
+        if (res.ok) {
+          onShowToast?.call(res.message);
+          return AppLinkResult.success(message: res.message);
+        }
+        return AppLinkResult.failure(res.message);
 
       case AppLinkAction.unknown:
         logger.warning('AppLink', '未知的action: ${uri.host}');

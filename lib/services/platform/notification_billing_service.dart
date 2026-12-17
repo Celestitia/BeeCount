@@ -8,6 +8,7 @@ import 'package:shared_preferences/shared_preferences.dart';
 import '../../providers/cloud_mode_providers.dart';
 import '../../utils/notification_factory.dart';
 import '../automation/auto_billing_service.dart';
+import '../automation/outlook_mail_billing_service.dart';
 import '../system/logger_service.dart';
 
 /// 通知栏自动记账服务（Android 专属）
@@ -171,6 +172,7 @@ class NotificationBillingService {
 
         for (final item in raw) {
           if (item is! Map) continue;
+          final packageName = (item['packageName'] ?? '').toString().trim();
           final appName = (item['appName'] ?? '').toString().trim();
           final title = (item['title'] ?? '').toString().trim();
           final content = (item['content'] ?? '').toString().trim();
@@ -188,6 +190,11 @@ class NotificationBillingService {
           final txId = await _autoBillingService.processText(formatted);
           if (txId != null) {
             processedCount++;
+            if (packageName == 'com.tencent.mm' ||
+                packageName == 'com.eg.android.AlipayGphone') {
+              OutlookMailBillingService(_container)
+                  .schedulePostNotificationSync();
+            }
           }
         }
       }

@@ -6,6 +6,7 @@ import '../../../../l10n/app_localizations.dart';
 import '../../../ai/ai_settings_page.dart';
 import '../../../automation/auto_billing_settings_page.dart';
 import '../../../automation/notification_billing_settings_page.dart';
+import '../../../automation/outlook_mail_billing_page.dart';
 import '../../shortcuts_guide_page.dart';
 import 'smart_billing_dialogs.dart';
 
@@ -97,6 +98,11 @@ class SmartBillingEntries extends ConsumerWidget {
               '通知栏自动记账',
               '监听支付与银行通知自动静默记账',
               () => open(const NotificationBillingSettingsPage())),
+        row(
+            'Mail',
+            'Outlook 银行邮件记账',
+            '直连邮箱识别银行动账、预授权合并与回填银行卡',
+            () => open(const OutlookMailBillingPage())),
         if (policy.screenshot)
           row(
               'ScanLine',
