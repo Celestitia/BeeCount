@@ -81,6 +81,15 @@
             android:screenOrientation="portrait"
             android:theme="@style/Theme.AppCompat.Light.NoActionBar"/>
 
+        <!-- 控制中心快捷截图透明中转 Activity（仅用于收起系统控制中心） -->
+        <activity
+            android:name=".QuickScreenshotTrampolineActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity="com.tntlikely.beecount.screenshot_trampoline"
+            android:theme="@style/BeeCountTransparentTrampoline" />
+
         <!-- FileProvider for sharing APK files on Android 7.0+ -->
         <provider
             android:name="androidx.core.content.FileProvider"

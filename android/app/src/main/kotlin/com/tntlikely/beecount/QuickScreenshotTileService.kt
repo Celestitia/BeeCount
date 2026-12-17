@@ -13,9 +13,10 @@ import androidx.annotation.RequiresApi
 /**
  * Android 控制中心 / 通知栏快捷开关：蜜蜂截图记账
  *
- * 点击后：
- * - 若已开启无障碍截图服务：收起控制中心 → 立即截取当前应用画面 → 进入裁剪与 AI 记账；
- * - 若尚未开启无障碍截图服务：收起控制中心并打开蜜蜂记账内的「控制中心快捷截图记账」配置页。
+ * 点击后统一通过系统级 startActivityAndCollapse() 收起控制中心（兼容 HyperOS/MIUI/One UI/AOSP）：
+ * - 若已开启无障碍截图服务：拉起透明无动画 QuickScreenshotTrampolineActivity 触发收起后立即退出，
+ *   待控制中心动画完全消失后再截屏进入裁剪与 AI 记账；
+ * - 若尚未开启无障碍截图服务：收起控制中心并打开应用内「控制中心快捷截图记账」配置页。
  */
 @RequiresApi(Build.VERSION_CODES.N)
 class QuickScreenshotTileService : TileService() {
@@ -42,7 +43,15 @@ class QuickScreenshotTileService : TileService() {
         }
 
         if (QuickScreenshotAccessibilityService.isServiceRunning()) {
-            QuickScreenshotAccessibilityService.requestCapture()
+            // 必须使用 startActivityAndCollapse 才能可靠收起 HyperOS 等定制系统的控制中心
+            val trampolineIntent = Intent(this, QuickScreenshotTrampolineActivity::class.java).apply {
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_NO_ANIMATION or
+                        Intent.FLAG_ACTIVITY_EXCLUDE_FROM_RECENTS
+                )
+            }
+            launchAndCollapse(trampolineIntent, REQUEST_CODE_TRAMPOLINE)
             return
         }
 
@@ -55,17 +64,21 @@ class QuickScreenshotTileService : TileService() {
                     Intent.FLAG_ACTIVITY_CLEAR_TOP
             )
         }
+        launchAndCollapse(settingsIntent, REQUEST_CODE_OPEN_SETTINGS)
+    }
+
+    private fun launchAndCollapse(intent: Intent, requestCode: Int) {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
             val pendingIntent = PendingIntent.getActivity(
                 this,
-                REQUEST_CODE_OPEN_SETTINGS,
-                settingsIntent,
+                requestCode,
+                intent,
                 PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
             )
             startActivityAndCollapse(pendingIntent)
         } else {
             @Suppress("DEPRECATION")
-            startActivityAndCollapse(settingsIntent)
+            startActivityAndCollapse(intent)
         }
     }
 
@@ -86,6 +99,7 @@ class QuickScreenshotTileService : TileService() {
 
     companion object {
         private const val REQUEST_CODE_OPEN_SETTINGS = 9201
+        private const val REQUEST_CODE_TRAMPOLINE = 9202
 
         fun requestTileUpdate(context: Context) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {

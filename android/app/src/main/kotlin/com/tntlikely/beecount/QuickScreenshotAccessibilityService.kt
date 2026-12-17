@@ -19,8 +19,8 @@ import java.io.FileOutputStream
  * 蜜蜂记账快捷截图无障碍服务（Android 11+）
  *
  * 仅在用户主动点击控制中心「蜜蜂截图记账」快捷开关时触发：
- * 1. 收起通知栏/控制中心；
- * 2. 延迟等待面板动画结束；
+ * 1. 由 TileService.startActivityAndCollapse() 配合透明中转页收起控制中心；
+ * 2. 延迟等待控制中心收起动画完全结束；
  * 3. 调用系统 takeScreenshot() 截取当前应用界面；
  * 4. 将临时截图路径传给 MainActivity 进入裁剪与 AI 记账流程。
  */
@@ -59,24 +59,24 @@ class QuickScreenshotAccessibilityService : AccessibilityService() {
         super.onDestroy()
     }
 
-    private fun performCaptureAfterCollapse() {
+    private fun scheduleCaptureAfterCollapse(delayMs: Long) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R) {
             showToast("快捷截图需要 Android 11 及以上系统")
             return
         }
 
-        // 收起控制中心/通知栏面板
-        val collapsed = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
-            performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
-        } else {
-            performGlobalAction(GLOBAL_ACTION_BACK)
+        // 额外尝试一次原生收起通知栏作为双保险（某些 AOSP/三星设备可加速收起）
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            try {
+                performGlobalAction(GLOBAL_ACTION_DISMISS_NOTIFICATION_SHADE)
+            } catch (_: Exception) {
+            }
         }
-        LoggerPlugin.info(TAG, "触发快捷截图，收起控制中心结果: $collapsed")
 
-        // 等待系统控制中心收起动画完成后再截取底层应用画面
+        // 等待系统控制中心模糊/滑出动画彻底结束后再截取底层应用画面
         mainHandler.postDelayed({
             takeScreenshotNow()
-        }, SHADE_COLLAPSE_DELAY_MS)
+        }, delayMs)
     }
 
     private fun takeScreenshotNow() {
@@ -163,7 +163,6 @@ class QuickScreenshotAccessibilityService : AccessibilityService() {
 
     companion object {
         private const val TAG = "QuickScreenshotA11y"
-        private const val SHADE_COLLAPSE_DELAY_MS = 450L
 
         const val ACTION_QUICK_SCREENSHOT_CROP =
             "com.tntlikely.beecount.ACTION_QUICK_SCREENSHOT_CROP"
@@ -197,9 +196,9 @@ class QuickScreenshotAccessibilityService : AccessibilityService() {
             }
         }
 
-        fun requestCapture(): Boolean {
+        fun requestCaptureAfterCollapse(delayMs: Long = 600L): Boolean {
             val service = instance ?: return false
-            service.performCaptureAfterCollapse()
+            service.scheduleCaptureAfterCollapse(delayMs)
             return true
         }
     }
