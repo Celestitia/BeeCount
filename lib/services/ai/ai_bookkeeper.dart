@@ -84,6 +84,7 @@ class AiBookkeeper {
     required List<String> billingTypes,
     String billGuard = '',
     AppLocalizations? l10n,
+    String? overrideAccountName,
     Future<void> Function(int txId, int index)? onSaved,
     void Function()? onSaving,
   }) async {
@@ -98,6 +99,7 @@ class AiBookkeeper {
       ledgerId: ledgerId,
       billingTypes: billingTypes,
       l10n: l10n,
+      overrideAccountName: overrideAccountName,
       onSaved: onSaved,
       onSaving: onSaving,
     );
@@ -139,6 +141,7 @@ class AiBookkeeper {
     required int ledgerId,
     required List<String> billingTypes,
     AppLocalizations? l10n,
+    String? overrideAccountName,
     Future<void> Function(int txId, int index)? onSaved,
     void Function()? onSaving,
     Future<int?> Function(Future<int?> Function())? atomicBill,
@@ -160,7 +163,13 @@ class AiBookkeeper {
     var failed = 0;
 
     for (var i = 0; i < bills.length; i++) {
-      final bill = bills[i].copyWith(ledgerId: ledgerId);
+      final trimmedOverride = overrideAccountName?.trim();
+      final bill = bills[i].copyWith(
+        ledgerId: ledgerId,
+        account: (trimmedOverride != null && trimmedOverride.isNotEmpty)
+            ? trimmedOverride
+            : bills[i].account,
+      );
       try {
         Future<int?> save() => _persister.createFromBill(
               bill: bill,

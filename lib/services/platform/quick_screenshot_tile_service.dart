@@ -6,6 +6,7 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:image_cropper/image_cropper.dart';
 
+import '../../pages/automation/quick_screenshot_crop_page.dart';
 import '../automation/auto_billing_service.dart';
 import '../system/logger_service.dart';
 
@@ -36,6 +37,7 @@ class QuickScreenshotTileService {
   final ProviderContainer _container;
   late final AutoBillingService _autoBillingService;
   VoidCallback? _onOpenSettings;
+  Future<QuickScreenshotCropResult?> Function(String imagePath)? _onOpenCropPage;
   bool _processing = false;
 
   static QuickScreenshotTileService? _instance;
@@ -43,10 +45,15 @@ class QuickScreenshotTileService {
   factory QuickScreenshotTileService(
     ProviderContainer container, {
     VoidCallback? onOpenSettings,
+    Future<QuickScreenshotCropResult?> Function(String imagePath)?
+        onOpenCropPage,
   }) {
     _instance ??= QuickScreenshotTileService._internal(container);
     if (onOpenSettings != null) {
       _instance!._onOpenSettings = onOpenSettings;
+    }
+    if (onOpenCropPage != null) {
+      _instance!._onOpenCropPage = onOpenCropPage;
     }
     return _instance!;
   }
@@ -175,34 +182,52 @@ class QuickScreenshotTileService {
         return;
       }
 
-      logger.info('QuickScreenshotTile', '打开截图裁剪界面: $rawPath');
-      final cropped = await ImageCropper().cropImage(
-        sourcePath: rawPath,
-        compressFormat: ImageCompressFormat.png,
-        compressQuality: 95,
-        uiSettings: [
-          AndroidUiSettings(
-            toolbarTitle: '裁剪账单截图',
-            toolbarColor: const Color(0xFFF5A623),
-            toolbarWidgetColor: Colors.white,
-            activeControlsWidgetColor: const Color(0xFFF5A623),
-            initAspectRatio: CropAspectRatioPreset.original,
-            lockAspectRatio: false,
-            hideBottomControls: false,
-          ),
-        ],
-      );
+      logger.info('QuickScreenshotTile', '打开截图裁剪与账户选择界面: $rawPath');
+      int? selectedAccountId;
+      String? selectedAccountName;
 
-      if (cropped == null) {
-        logger.info('QuickScreenshotTile', '用户取消了截图裁剪');
-        return;
+      if (_onOpenCropPage != null) {
+        final cropResult = await _onOpenCropPage!(rawPath);
+        if (cropResult == null) {
+          logger.info('QuickScreenshotTile', '用户取消了截图裁剪');
+          return;
+        }
+        croppedPath = cropResult.croppedPath;
+        selectedAccountId = cropResult.accountId;
+        selectedAccountName = cropResult.accountName;
+      } else {
+        final cropped = await ImageCropper().cropImage(
+          sourcePath: rawPath,
+          compressFormat: ImageCompressFormat.png,
+          compressQuality: 95,
+          uiSettings: [
+            AndroidUiSettings(
+              toolbarTitle: '裁剪账单截图',
+              toolbarColor: const Color(0xFFF5A623),
+              toolbarWidgetColor: Colors.white,
+              activeControlsWidgetColor: const Color(0xFFF5A623),
+              initAspectRatio: CropAspectRatioPreset.original,
+              lockAspectRatio: false,
+              hideBottomControls: false,
+            ),
+          ],
+        );
+        if (cropped == null) {
+          logger.info('QuickScreenshotTile', '用户取消了截图裁剪');
+          return;
+        }
+        croppedPath = cropped.path;
       }
 
-      croppedPath = cropped.path;
-      logger.info('QuickScreenshotTile', '裁剪完成，传入自动记账流程: $croppedPath');
+      logger.info(
+        'QuickScreenshotTile',
+        '裁剪完成，传入自动记账流程: $croppedPath (accountId=$selectedAccountId, accountName=$selectedAccountName)',
+      );
       await _autoBillingService.processScreenshot(
         croppedPath,
         showNotification: true,
+        overrideAccountId: selectedAccountId,
+        overrideAccountName: selectedAccountName,
       );
       logger.info('QuickScreenshotTile', '快捷截图识别与记账流程完成');
     } catch (e, stackTrace) {

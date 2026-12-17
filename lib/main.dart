@@ -27,6 +27,7 @@ import 'services/platform/screenshot_monitor_service.dart';
 import 'services/platform/notification_billing_service.dart';
 import 'services/platform/image_share_handler_service.dart';
 import 'services/platform/quick_screenshot_tile_service.dart';
+import 'pages/automation/quick_screenshot_crop_page.dart';
 import 'pages/automation/quick_screenshot_tile_page.dart';
 import 'services/platform/app_link_service.dart';
 import 'services/system/logger_service.dart';
@@ -329,6 +330,20 @@ void _setupQuickScreenshotTileHandler(ProviderContainer container) {
             ),
           );
         }
+      },
+      onOpenCropPage: (imagePath) async {
+        // 冷启动时等待 Navigator 挂载完成（最多 3 秒）
+        NavigatorState? nav = globalNavigatorKey.currentState;
+        for (var i = 0; i < 30 && nav == null; i++) {
+          await Future<void>.delayed(const Duration(milliseconds: 100));
+          nav = globalNavigatorKey.currentState;
+        }
+        if (nav == null) return null;
+        return nav.push<QuickScreenshotCropResult>(
+          MaterialPageRoute<QuickScreenshotCropResult>(
+            builder: (_) => QuickScreenshotCropPage(imagePath: imagePath),
+          ),
+        );
       },
     );
     Future<void>.delayed(const Duration(milliseconds: 800), () {

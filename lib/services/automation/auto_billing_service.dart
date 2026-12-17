@@ -112,11 +112,15 @@ class AutoBillingService {
   /// [imagePath] 截图文件路径
   /// [recognitionImagePath] 可选的识别副本路径，附件仍保存 [imagePath]。
   /// [showNotification] 是否显示通知（默认true）
+  /// [overrideAccountId] 可选的强制关联账户 ID（如用户在快捷截图裁剪页提前指定）
+  /// [overrideAccountName] 可选的强制关联账户名称（用于在落库前同步覆盖 AI 提取的账户名）
   /// 返回：交易记录ID，失败返回null
   Future<int?> processScreenshot(
     String imagePath, {
     String? recognitionImagePath,
     bool showNotification = true,
+    int? overrideAccountId,
+    String? overrideAccountName,
   }) async {
     final totalStartTime = DateTime.now().millisecondsSinceEpoch;
     print('📸 [AutoBilling] 开始处理截图: $imagePath');
@@ -252,6 +256,7 @@ class AutoBillingService {
 
       final autoAddAttachment =
           _container.read(smartBillingAutoAttachmentProvider);
+      final needsOnSaved = autoAddAttachment || overrideAccountId != null;
       final result = await _container.read(aiBookkeeperProvider).fromImage(
         image: recognitionImagePath == null ? file : File(recognitionImagePath),
         ledgerId: ledgerId,
@@ -261,28 +266,43 @@ class AutoBillingService {
           TagSeedService.billingTypeAi,
         ],
         l10n: resolveAppLocalizations(null),
+        overrideAccountName: overrideAccountName,
         // 多笔截图(罕见,但 AI 可能识别出一张账单页里的多笔)时,每笔都挂
         // 同一张原图,与相册路径行为对齐。
         //
         // 走 urgent 模式:跳过 FlutterImageCompress(platform channel,后台冻
         // 结时会卡)和 _getImageInfo,用 sync File.copy 几十 ms 内完成。
         // 这样 attachment 在 perform() return 前就写完,不依赖用户开 app。
-        onSaved: autoAddAttachment
+        onSaved: needsOnSaved
             ? (txId, _) async {
-                try {
-                  final attachmentService =
-                      _container.read(attachmentServiceProvider);
-                  await attachmentService.saveAttachment(
-                    transactionId: txId,
-                    sourceFile: file,
-                    index: 0,
-                    urgent: true,
-                  );
-                  _container
-                      .read(attachmentListRefreshProvider.notifier)
-                      .state++;
-                } catch (e, st) {
-                  logger.error('AutoBilling', '保存截图附件失败', e, st);
+                if (overrideAccountId != null) {
+                  try {
+                    await _container
+                        .read(repositoryProvider)
+                        .updateTransactionFields(
+                          id: txId,
+                          accountId: overrideAccountId,
+                        );
+                  } catch (e, st) {
+                    logger.error('AutoBilling', '覆写快捷截图指定账户失败', e, st);
+                  }
+                }
+                if (autoAddAttachment) {
+                  try {
+                    final attachmentService =
+                        _container.read(attachmentServiceProvider);
+                    await attachmentService.saveAttachment(
+                      transactionId: txId,
+                      sourceFile: file,
+                      index: 0,
+                      urgent: true,
+                    );
+                    _container
+                        .read(attachmentListRefreshProvider.notifier)
+                        .state++;
+                  } catch (e, st) {
+                    logger.error('AutoBilling', '保存截图附件失败', e, st);
+                  }
                 }
               }
             : null,
